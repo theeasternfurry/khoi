@@ -117,3 +117,9 @@ impl Model {
         Some(Usage::from_bytes(used, total))
     }
 }
+
+impl Default for Model {
+    fn default() -> Self {
+        Self::new()
+    }
+}

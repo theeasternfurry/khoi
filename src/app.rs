@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use iced::widget::{column, container, progress_bar, row, text, Container};
+use iced::widget::{Container, column, container, progress_bar, row, text};
 use iced::{Background, Border, Color, Element, Length, Subscription, Task, Theme};
 use iced_exwlshell::to_layer_message;
 
