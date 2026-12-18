@@ -1,6 +1,11 @@
 use std::path::Path;
+use std::time::SystemTime;
 
 use sysinfo::{Disks, System};
+
+use crate::config::{self, Config};
+use crate::theme::{self, Colors};
+use crate::visualizer::Visualizer;
 
 const GIB: f64 = 1_073_741_824.0;
 
@@ -30,6 +35,10 @@ impl Usage {
 pub struct Model {
     system: System,
     disks: Disks,
+    pub visualizer: Visualizer,
+    pub colors: Colors,
+    colors_modified: Option<SystemTime>,
+    config_modified: Option<SystemTime>,
 }
 
 impl Model {
@@ -38,9 +47,18 @@ impl Model {
         system.refresh_cpu_usage();
         system.refresh_memory();
 
+        let config = Config::load();
+
         Self {
             system,
             disks: Disks::new_with_refreshed_list(),
+            visualizer: Visualizer {
+                circular: config.circular,
+                ..Visualizer::default()
+            },
+            colors: Colors::load(),
+            colors_modified: theme::modified(),
+            config_modified: config::modified(),
         }
     }
 
@@ -48,10 +66,34 @@ impl Model {
         self.system.refresh_cpu_usage();
         self.system.refresh_memory();
         self.disks.refresh(true);
+        self.reload_colors_if_changed();
+        self.reload_config_if_changed();
+    }
+
+    /// Đọc lại ~/.config/khoi/khoi.conf khi file đổi.
+    fn reload_config_if_changed(&mut self) {
+        let modified = config::modified();
+        if modified != self.config_modified {
+            self.config_modified = modified;
+            self.visualizer.circular = Config::load().circular;
+        }
+    }
+
+    /// Noctalia ghi lại file màu mỗi khi đổi wallpaper / theme.
+    fn reload_colors_if_changed(&mut self) {
+        let modified = theme::modified();
+        if modified != self.colors_modified {
+            self.colors_modified = modified;
+            self.colors = Colors::load();
+        }
     }
 
     pub fn cpu_percent(&self) -> f32 {
         self.system.global_cpu_usage()
+    }
+
+    pub fn cpu_count(&self) -> usize {
+        self.system.cpus().len()
     }
 
     pub fn memory(&self) -> Usage {
