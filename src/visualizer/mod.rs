@@ -1,5 +1,6 @@
 use std::io::{BufRead, BufReader};
 use std::process::{Command, Stdio};
+use std::time::Duration;
 
 use iced::futures::channel::mpsc::Sender;
 use iced::futures::{SinkExt, Stream, StreamExt};
@@ -45,42 +46,52 @@ fn cava_stream() -> impl Stream<Item = Message> {
         let (tx, mut rx) = iced::futures::channel::mpsc::unbounded::<[f32; BANDS]>();
 
         // Thread riêng đọc stdout của cava (blocking).
+        // Nếu cava chưa chạy được hoặc thoát (ví dụ khởi động cùng session khi
+        // PipeWire chưa sẵn sàng) thì thử lại sau vài giây.
         std::thread::spawn(move || {
             let Some(dir) = crate::theme::config_dir() else {
                 return;
             };
             let conf = dir.join("cava.conf");
 
-            let Ok(mut child) = Command::new("cava")
-                .arg("-p")
-                .arg(&conf)
-                .stdout(Stdio::piped())
-                .stderr(Stdio::null())
-                .spawn()
-            else {
-                eprintln!("khoi: không chạy được cava (đã cài chưa? có {conf:?} chưa?)");
-                return;
-            };
-
-            let Some(stdout) = child.stdout.take() else {
-                return;
-            };
-
-            for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-                let mut bands = [0.0f32; BANDS];
-                for (i, v) in line
-                    .split(';')
-                    .filter(|s| !s.is_empty())
-                    .take(BANDS)
-                    .enumerate()
+            while !tx.is_closed() {
+                match Command::new("cava")
+                    .arg("-p")
+                    .arg(&conf)
+                    .stdout(Stdio::piped())
+                    .stderr(Stdio::null())
+                    .spawn()
                 {
-                    bands[i] = (v.parse::<f32>().unwrap_or(0.0) / 1000.0).clamp(0.0, 1.0);
+                    Ok(mut child) => {
+                        if let Some(stdout) = child.stdout.take() {
+                            for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+                                let mut bands = [0.0f32; BANDS];
+                                for (i, v) in line
+                                    .split(';')
+                                    .filter(|s| !s.is_empty())
+                                    .take(BANDS)
+                                    .enumerate()
+                                {
+                                    bands[i] =
+                                        (v.parse::<f32>().unwrap_or(0.0) / 1000.0).clamp(0.0, 1.0);
+                                }
+                                if tx.unbounded_send(bands).is_err() {
+                                    let _ = child.kill();
+                                    let _ = child.wait();
+                                    return;
+                                }
+                            }
+                        }
+                        let _ = child.kill();
+                        let _ = child.wait();
+                    }
+                    Err(err) => {
+                        eprintln!("khoi: không chạy được cava ({err}); config: {conf:?}");
+                    }
                 }
-                if tx.unbounded_send(bands).is_err() {
-                    break;
-                }
+
+                std::thread::sleep(Duration::from_secs(2));
             }
-            let _ = child.kill();
         });
 
         while let Some(bands) = rx.next().await {
