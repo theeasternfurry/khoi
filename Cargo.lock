@@ -1709,6 +1709,7 @@ dependencies = [
  "iced",
  "iced_exwlshell",
  "sysinfo",
+ "zbus",
 ]
 
 [[package]]

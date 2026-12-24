@@ -4,6 +4,7 @@ use std::time::SystemTime;
 use sysinfo::{Disks, System};
 
 use crate::config::{self, Config};
+use crate::now_playing::NowPlaying;
 use crate::theme::{self, Colors};
 use crate::visualizer::Visualizer;
 
@@ -36,6 +37,7 @@ pub struct Model {
     system: System,
     disks: Disks,
     pub visualizer: Visualizer,
+    pub now_playing: NowPlaying,
     pub colors: Colors,
     colors_modified: Option<SystemTime>,
     config_modified: Option<SystemTime>,
@@ -56,6 +58,7 @@ impl Model {
                 circular: config.circular,
                 ..Visualizer::default()
             },
+            now_playing: NowPlaying::new(config.marquee),
             colors: Colors::load(),
             colors_modified: theme::modified(),
             config_modified: config::modified(),
@@ -75,7 +78,9 @@ impl Model {
         let modified = config::modified();
         if modified != self.config_modified {
             self.config_modified = modified;
-            self.visualizer.circular = Config::load().circular;
+            let config = Config::load();
+            self.visualizer.circular = config.circular;
+            self.now_playing.set_direction(config.marquee);
         }
     }
 

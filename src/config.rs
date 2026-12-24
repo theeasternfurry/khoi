@@ -4,18 +4,22 @@
 //!
 //! ```text
 //! visualizer = bars     # bars | circle
+//! marquee = right-to-left  # right-to-left | left-to-right
 //! ```
 
 use std::fs;
 use std::path::PathBuf;
 use std::time::SystemTime;
 
+use crate::now_playing::MarqueeDirection;
 use crate::theme::config_dir;
 
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Config {
     /// true = vòng tròn, false = cột
     pub circular: bool,
+    /// Chiều chữ bài hát chạy ngang
+    pub marquee: MarqueeDirection,
 }
 
 impl Config {
@@ -36,6 +40,12 @@ impl Config {
             match (key.trim(), value.trim().to_ascii_lowercase().as_str()) {
                 ("visualizer", "circle" | "circular") => config.circular = true,
                 ("visualizer", "bars" | "bar") => config.circular = false,
+                ("marquee", "right-to-left" | "rtl" | "left") => {
+                    config.marquee = MarqueeDirection::RightToLeft;
+                }
+                ("marquee", "left-to-right" | "ltr" | "right") => {
+                    config.marquee = MarqueeDirection::LeftToRight;
+                }
                 _ => {}
             }
         }

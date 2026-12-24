@@ -5,6 +5,7 @@ use iced::{Background, Border, Color, Element, Length, Subscription, Task, Theme
 use iced_exwlshell::to_layer_message;
 
 use crate::model::Model;
+use crate::now_playing::PlaybackState;
 use crate::theme::Colors;
 
 #[to_layer_message]
@@ -13,6 +14,8 @@ pub enum Message {
     Tick,
     Bands([f32; crate::visualizer::BANDS]),
     ToggleVisualizerMode,
+    NowPlaying(PlaybackState),
+    MarqueeTick,
 }
 
 pub fn namespace() -> String {
@@ -20,10 +23,18 @@ pub fn namespace() -> String {
 }
 
 pub fn subscription(model: &Model) -> Subscription<Message> {
-    Subscription::batch([
+    let mut subscriptions = vec![
         iced::time::every(Duration::from_secs(1)).map(|_| Message::Tick),
         crate::visualizer::subscription(&model.visualizer),
-    ])
+        crate::now_playing::subscription(&model.now_playing),
+    ];
+
+    if model.now_playing.has_track() {
+        subscriptions
+            .push(iced::time::every(crate::now_playing::TICK).map(|_| Message::MarqueeTick));
+    }
+
+    Subscription::batch(subscriptions)
 }
 
 pub fn update(model: &mut Model, message: Message) -> Task<Message> {
@@ -34,6 +45,9 @@ pub fn update(model: &mut Model, message: Message) -> Task<Message> {
         }
         Message::Bands(_) | Message::ToggleVisualizerMode => {
             crate::visualizer::update(&mut model.visualizer, message)
+        }
+        Message::NowPlaying(_) | Message::MarqueeTick => {
+            crate::now_playing::update(&mut model.now_playing, message)
         }
         _ => Task::none(),
     }
@@ -147,6 +161,7 @@ pub fn view(model: &Model) -> Element<'_, Message> {
     column![
         row![cpu, ram].spacing(10),
         row![storage, swap].spacing(10),
+        card(colors, crate::now_playing::view(&model.now_playing, colors)),
         card(
             colors,
             crate::visualizer::view(&model.visualizer, colors.primary)
